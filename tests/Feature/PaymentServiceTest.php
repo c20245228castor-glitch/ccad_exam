@@ -9,6 +9,7 @@ use App\Models\WaterMeter;
 use App\Models\WaterRate;
 use App\Services\PaymentService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Route;
 use Tests\TestCase;
 
 class PaymentServiceTest extends TestCase
@@ -77,56 +78,29 @@ class PaymentServiceTest extends TestCase
         $this->assertSame(1, (new PaymentService)->indexData()['stats']['unique_bills']);
     }
 
-    public function test_it_updates_bill_status_when_moving_a_payment(): void
+    public function test_recorded_payments_cannot_be_updated_or_deleted(): void
     {
-        $oldBill = $this->createBill();
-        $newBill = $this->createBill();
-        $oldConsumer = $oldBill->waterMeter->consumer;
-        $newConsumer = $newBill->waterMeter->consumer;
-        $service = new PaymentService;
-        $payment = $service->create([
-            'bill_id' => $oldBill->bill_id,
-            'amount_paid' => '20.00',
-            'payment_date' => '2026-11-12T09:00',
-        ]);
-
-        $originalReference = $payment->payment_reference;
-        $service->update($payment, [
-            'bill_id' => $newBill->bill_id,
-            'amount_paid' => '25.00',
-            'payment_date' => '2026-11-12T10:00',
-            'payment_reference' => 'MANUAL-REFERENCE',
-        ]);
-
-        $this->assertSame($originalReference, $payment->refresh()->payment_reference);
-        $this->assertDatabaseHas('water_bills', [
-            'bill_id' => $oldBill->bill_id,
-            'status' => 'unpaid',
-        ]);
-        $this->assertDatabaseHas('water_bills', [
-            'bill_id' => $newBill->bill_id,
-            'status' => 'paid',
-        ]);
-        $this->assertSame('0.00', (string) $oldConsumer->fresh()->account_credit);
-        $this->assertSame('10.00', (string) $newConsumer->fresh()->account_credit);
+        $this->assertFalse(Route::has('payments.update'));
+        $this->assertFalse(Route::has('payments.destroy'));
     }
 
-    public function test_it_marks_the_bill_unpaid_when_deleting_its_payment(): void
+    public function test_payment_list_includes_the_consumer_name_for_each_bill(): void
     {
         $bill = $this->createBill();
-        $service = new PaymentService;
-        $payment = $service->create([
+        Payment::create([
             'bill_id' => $bill->bill_id,
-            'amount_paid' => '20.00',
-            'payment_date' => '2026-11-12T09:00',
+            'amount_paid' => '10.00',
+            'payment_date' => '2026-11-12 09:00:00',
+            'payment_reference' => 'PAY-TEST-1',
+            'payment_method' => 'cash',
         ]);
 
-        $this->assertTrue($service->delete($payment));
-        $this->assertDatabaseHas('water_bills', [
-            'bill_id' => $bill->bill_id,
-            'status' => 'unpaid',
-        ]);
-        $this->assertSame('0.00', (string) $bill->waterMeter->consumer->fresh()->account_credit);
+        $listedPayment = (new PaymentService)->paginate()->items()[0];
+
+        $this->assertSame(
+            $bill->waterMeter->consumer->consumer_name,
+            $listedPayment['water_bill']['water_meter']['consumer']['consumer_name']
+        );
     }
 
     private function createBill(): WaterBill

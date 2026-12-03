@@ -1,3 +1,4 @@
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import AppLayout from '@/layouts/app-layout';
 import { formatAppDate } from '@/lib/utils';
 import { type BreadcrumbItem } from '@/types';
@@ -9,10 +10,14 @@ type Payment = {
     bill_id: number;
     amount_paid: string | number;
     payment_date: string;
-    payment_date_input: string;
     payment_reference: string;
     payment_method: string;
-    water_bill?: { amount_due: string | number } | null;
+    water_bill?: {
+        amount_due: string | number;
+        water_meter?: {
+            consumer?: { consumer_name: string } | null;
+        } | null;
+    } | null;
 };
 
 type PageLink = {
@@ -65,9 +70,9 @@ export default function PaymentIndex({
     paymentDateNow: string;
     paymentMethods: Record<string, string>;
 }) {
-    const [editingId, setEditingId] = useState<number | null>(null);
+    const [formOpen, setFormOpen] = useState(false);
     const [recordError, setRecordError] = useState<string>();
-    const availableBills = editingId ? bills : bills.filter((bill) => bill.status === 'unpaid');
+    const availableBills = bills.filter((bill) => bill.status === 'unpaid');
     const form = useForm({
         bill_id: '',
         amount_paid: '',
@@ -75,46 +80,34 @@ export default function PaymentIndex({
         payment_method: 'cash',
     });
     const selectedBill = availableBills.find((bill) => String(bill.bill_id) === form.data.bill_id);
-    const changeToCredit =
-        selectedBill && form.data.amount_paid !== ''
-            ? Number(form.data.amount_paid) - Number(selectedBill.amount_due)
-            : 0;
+    const changeToCredit = selectedBill && form.data.amount_paid !== '' ? Number(form.data.amount_paid) - Number(selectedBill.amount_due) : 0;
 
     const submit = (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
         const options = {
             onSuccess: () => {
-                setEditingId(null);
+                setFormOpen(false);
                 setRecordError(undefined);
                 form.reset();
             },
             onError: (errors: Record<string, string>) => setRecordError(errors.record),
         };
 
-        if (editingId) {
-            form.put(`/payments/${editingId}`, options);
-        } else {
-            form.post('/payments', options);
-        }
+        form.post('/payments', options);
     };
 
-    const edit = (payment: Payment) => {
-        form.clearErrors();
-        setRecordError(undefined);
-        form.setData({
-            bill_id: String(payment.bill_id),
-            amount_paid: String(payment.amount_paid),
-            payment_date: payment.payment_date_input,
-            payment_method: payment.payment_method,
-        });
-        setEditingId(payment.payment_id);
-    };
-
-    const cancelEdit = () => {
-        setEditingId(null);
+    const closeForm = () => {
+        setFormOpen(false);
         form.reset();
         form.clearErrors();
         setRecordError(undefined);
+    };
+
+    const startCreate = () => {
+        form.reset();
+        form.clearErrors();
+        setRecordError(undefined);
+        setFormOpen(true);
     };
 
     const summaryCards = [
@@ -136,7 +129,7 @@ export default function PaymentIndex({
                     <div className="flex flex-wrap gap-2">
                         <button
                             className="bg-primary text-primary-foreground h-9 rounded-md px-3 text-sm font-medium"
-                            onClick={cancelEdit}
+                            onClick={startCreate}
                             type="button"
                         >
                             Record payment
@@ -157,118 +150,125 @@ export default function PaymentIndex({
                     </div>
                 </header>
 
-                <form onSubmit={submit} className="grid gap-3 rounded-md border p-4 md:grid-cols-4">
-                    <h2 className="font-medium md:col-span-4">{editingId ? 'Edit payment' : 'Record payment'}</h2>
-                    <p className="text-muted-foreground text-sm md:col-span-4">
-                        A payment reference is generated automatically. Methods are recorded only; no money is processed.
-                    </p>
-                    <div>
-                        <label className="mb-1 block text-sm" htmlFor="payment-bill">
-                            Bill
-                        </label>
-                        <select
-                            id="payment-bill"
-                            className="bg-background h-9 w-full rounded-md border px-3 text-sm"
-                            value={form.data.bill_id}
-                            onChange={(event) => form.setData('bill_id', event.target.value)}
-                            required
-                        >
-                            <option value="">Select a bill</option>
-                            {availableBills.map((bill) => (
-                                <option key={bill.bill_id} value={bill.bill_id}>
-                                    {bill.water_meter?.consumer?.consumer_name ?? 'Unknown consumer'}
-                                    {' - Account '}
-                                    {bill.water_meter?.consumer?.account_number ?? 'N/A'}
-                                    {' - Meter '}
-                                    {bill.water_meter?.meter_serial ?? 'N/A'}
-                                    {' - Bill #'}
-                                    {bill.bill_id}
-                                    {' ('}
-                                    {formatAppDate(bill.billing_date)}
-                                    {') - '}
-                                    {Number(bill.amount_due).toFixed(2)}
-                                    {' ('}
-                                    {bill.status}
-                                    {')'}
-                                </option>
-                            ))}
-                        </select>
-                        {form.errors.bill_id && <p className="mt-1 text-sm text-red-600">{form.errors.bill_id}</p>}
-                    </div>
-                    <div>
-                        <label className="mb-1 block text-sm" htmlFor="payment-amount">
-                            Amount paid
-                        </label>
-                        <input
-                            id="payment-amount"
-                            className="bg-background h-9 w-full rounded-md border px-3 text-sm"
-                            min="0.01"
-                            step="0.01"
-                            type="number"
-                            value={form.data.amount_paid}
-                            onChange={(event) => form.setData('amount_paid', event.target.value)}
-                            required
-                        />
-                        {form.errors.amount_paid && <p className="mt-1 text-sm text-red-600">{form.errors.amount_paid}</p>}
-                        {selectedBill && !editingId && form.data.amount_paid !== '' && changeToCredit < 0 && (
-                            <p className="text-muted-foreground mt-1 text-xs">
-                                Remaining balance after payment: {Math.abs(changeToCredit).toFixed(2)}.
-                            </p>
-                        )}
-                        {selectedBill && !editingId && changeToCredit > 0 && (
-                            <p className="text-muted-foreground mt-1 text-xs">
-                                Extra {changeToCredit.toFixed(2)} will be credited to the consumer&apos;s account.
-                            </p>
-                        )}
-                    </div>
-                    <div>
-                        <label className="mb-1 block text-sm" htmlFor="payment-method">
-                            Payment method
-                        </label>
-                        <select
-                            id="payment-method"
-                            className="bg-background h-9 w-full rounded-md border px-3 text-sm"
-                            value={form.data.payment_method}
-                            onChange={(event) => form.setData('payment_method', event.target.value)}
-                            required
-                        >
-                            {Object.entries(paymentMethods).map(([value, label]) => (
-                                <option key={value} value={value}>{label}</option>
-                            ))}
-                        </select>
-                        {form.errors.payment_method && <p className="mt-1 text-sm text-red-600">{form.errors.payment_method}</p>}
-                    </div>
-                    <div>
-                        <label className="mb-1 block text-sm" htmlFor="payment-date">
-                            Payment date (Philippine time)
-                        </label>
-                        <input
-                            id="payment-date"
-                            className="bg-background h-9 w-full rounded-md border px-3 text-sm"
-                            type="datetime-local"
-                            value={form.data.payment_date}
-                            onChange={(event) => form.setData('payment_date', event.target.value)}
-                            required
-                        />
-                        <p className="text-muted-foreground mt-1 text-xs">Time zone: Asia/Manila (UTC+08:00)</p>
-                        {form.errors.payment_date && <p className="mt-1 text-sm text-red-600">{form.errors.payment_date}</p>}
-                    </div>
-                    <div className="flex items-end gap-2">
-                        <button
-                            className="bg-primary text-primary-foreground h-9 rounded-md px-3 text-sm font-medium"
-                            disabled={form.processing || availableBills.length === 0}
-                            type="submit"
-                        >
-                            {editingId ? 'Save changes' : 'Record payment'}
-                        </button>
-                        {editingId && (
-                            <button className="h-9 rounded-md border px-3 text-sm" onClick={cancelEdit} type="button">
-                                Cancel
-                            </button>
-                        )}
-                    </div>
-                    {recordError && <p className="text-sm text-red-600 md:col-span-4">{recordError}</p>}
-                </form>
+                <Dialog
+                    open={formOpen}
+                    onOpenChange={(open) => {
+                        if (open) setFormOpen(true);
+                        else closeForm();
+                    }}
+                >
+                    <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+                        <DialogHeader>
+                            <DialogTitle>Record payment</DialogTitle>
+                            <DialogDescription>Record a payment against an unpaid bill.</DialogDescription>
+                        </DialogHeader>
+                        <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2">
+                            <div>
+                                <label className="mb-1 block text-sm" htmlFor="payment-bill">
+                                    Bill
+                                </label>
+                                <select
+                                    id="payment-bill"
+                                    className="bg-background h-9 w-full rounded-md border px-3 text-sm"
+                                    value={form.data.bill_id}
+                                    onChange={(event) => form.setData('bill_id', event.target.value)}
+                                    required
+                                >
+                                    <option value="">Select a bill</option>
+                                    {availableBills.map((bill) => (
+                                        <option key={bill.bill_id} value={bill.bill_id}>
+                                            {bill.water_meter?.consumer?.consumer_name ?? 'Unknown consumer'}
+                                            {' - Account '}
+                                            {bill.water_meter?.consumer?.account_number ?? 'N/A'}
+                                            {' - Meter '}
+                                            {bill.water_meter?.meter_serial ?? 'N/A'}
+                                            {' - Bill #'}
+                                            {bill.bill_id}
+                                            {' ('}
+                                            {formatAppDate(bill.billing_date)}
+                                            {') - '}
+                                            {Number(bill.amount_due).toFixed(2)}
+                                            {' ('}
+                                            {bill.status}
+                                            {')'}
+                                        </option>
+                                    ))}
+                                </select>
+                                {form.errors.bill_id && <p className="mt-1 text-sm text-red-600">{form.errors.bill_id}</p>}
+                            </div>
+                            <div>
+                                <label className="mb-1 block text-sm" htmlFor="payment-amount">
+                                    Amount paid
+                                </label>
+                                <input
+                                    id="payment-amount"
+                                    className="bg-background h-9 w-full rounded-md border px-3 text-sm"
+                                    min="0.01"
+                                    step="0.01"
+                                    type="number"
+                                    value={form.data.amount_paid}
+                                    onChange={(event) => form.setData('amount_paid', event.target.value)}
+                                    required
+                                />
+                                {form.errors.amount_paid && <p className="mt-1 text-sm text-red-600">{form.errors.amount_paid}</p>}
+                                {selectedBill && form.data.amount_paid !== '' && changeToCredit < 0 && (
+                                    <p className="text-muted-foreground mt-1 text-xs">
+                                        Remaining balance after payment: {Math.abs(changeToCredit).toFixed(2)}.
+                                    </p>
+                                )}
+                                {selectedBill && changeToCredit > 0 && (
+                                    <p className="text-muted-foreground mt-1 text-xs">
+                                        Extra {changeToCredit.toFixed(2)} will be credited to the consumer&apos;s account.
+                                    </p>
+                                )}
+                            </div>
+                            <div>
+                                <label className="mb-1 block text-sm" htmlFor="payment-method">
+                                    Payment method
+                                </label>
+                                <select
+                                    id="payment-method"
+                                    className="bg-background h-9 w-full rounded-md border px-3 text-sm"
+                                    value={form.data.payment_method}
+                                    onChange={(event) => form.setData('payment_method', event.target.value)}
+                                    required
+                                >
+                                    {Object.entries(paymentMethods).map(([value, label]) => (
+                                        <option key={value} value={value}>
+                                            {label}
+                                        </option>
+                                    ))}
+                                </select>
+                                {form.errors.payment_method && <p className="mt-1 text-sm text-red-600">{form.errors.payment_method}</p>}
+                            </div>
+                            <div>
+                                <label className="mb-1 block text-sm" htmlFor="payment-date">
+                                    Payment date (Philippine time)
+                                </label>
+                                <input
+                                    id="payment-date"
+                                    className="bg-background h-9 w-full rounded-md border px-3 text-sm"
+                                    type="datetime-local"
+                                    value={form.data.payment_date}
+                                    onChange={(event) => form.setData('payment_date', event.target.value)}
+                                    required
+                                />
+                                <p className="text-muted-foreground mt-1 text-xs">Time zone: Asia/Manila (UTC+08:00)</p>
+                                {form.errors.payment_date && <p className="mt-1 text-sm text-red-600">{form.errors.payment_date}</p>}
+                            </div>
+                            <div className="flex items-end gap-2">
+                                <button
+                                    className="bg-primary text-primary-foreground h-9 rounded-md px-3 text-sm font-medium"
+                                    disabled={form.processing || availableBills.length === 0}
+                                    type="submit"
+                                >
+                                    Record payment
+                                </button>
+                            </div>
+                            {recordError && <p className="text-sm text-red-600 sm:col-span-2">{recordError}</p>}
+                        </form>
+                    </DialogContent>
+                </Dialog>
 
                 <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
                     {summaryCards.map((card) => (
@@ -289,47 +289,29 @@ export default function PaymentIndex({
                                 <th className="px-4 py-3 font-medium">Method</th>
                                 <th className="px-4 py-3 text-right font-medium">Amount paid</th>
                                 <th className="px-4 py-3 text-right font-medium">Amount due</th>
-                                <th className="px-4 py-3 font-medium">Actions</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y">
                             {payments.data.map((payment) => (
                                 <tr key={payment.payment_id}>
                                     <td className="px-4 py-3 font-medium">{payment.payment_reference}</td>
-                                    <td className="px-4 py-3">#{payment.bill_id}</td>
+                                    <td className="px-4 py-3">
+                                        #{payment.bill_id}
+                                        <span className="text-muted-foreground ml-1">
+                                            {payment.water_bill?.water_meter?.consumer?.consumer_name ?? 'Unknown consumer'}
+                                        </span>
+                                    </td>
                                     <td className="px-4 py-3">{payment.payment_date}</td>
                                     <td className="px-4 py-3">{paymentMethods[payment.payment_method] ?? payment.payment_method}</td>
                                     <td className="px-4 py-3 text-right">{Number(payment.amount_paid).toFixed(2)}</td>
                                     <td className="px-4 py-3 text-right">
                                         {payment.water_bill ? Number(payment.water_bill.amount_due).toFixed(2) : '—'}
                                     </td>
-                                    <td className="px-4 py-3">
-                                        <div className="flex gap-2">
-                                            <button className="rounded border px-2 py-1" onClick={() => edit(payment)} type="button">
-                                                Edit
-                                            </button>
-                                            <button
-                                                className="rounded border px-2 py-1 text-red-600"
-                                                onClick={() =>
-                                                    window.confirm(
-                                                        `Delete payment ${payment.payment_reference}? This will mark bill #${payment.bill_id} unpaid.`,
-                                                    ) &&
-                                                    form.delete(`/payments/${payment.payment_id}`, {
-                                                        onSuccess: () => setRecordError(undefined),
-                                                        onError: (errors) => setRecordError(errors.record),
-                                                    })
-                                                }
-                                                type="button"
-                                            >
-                                                Delete
-                                            </button>
-                                        </div>
-                                    </td>
                                 </tr>
                             ))}
                             {payments.data.length === 0 && (
                                 <tr>
-                                    <td className="text-muted-foreground px-4 py-8 text-center" colSpan={7}>
+                                    <td className="text-muted-foreground px-4 py-8 text-center" colSpan={6}>
                                         No payments found.
                                     </td>
                                 </tr>

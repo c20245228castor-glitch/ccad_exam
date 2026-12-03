@@ -40,22 +40,6 @@ class PaymentController extends Controller
         );
     }
 
-    public function update(PaymentRequest $request, int $id)
-    {
-        $payment = $this->paymentService->findOrFail($id);
-
-        $this->paymentService->update($payment, $request->validated());
-
-        return back()->with('success', 'Payment updated successfully.');
-    }
-
-    public function destroy(int $id)
-    {
-        $this->paymentService->delete($this->paymentService->findOrFail($id));
-
-        return back()->with('success', 'Payment deleted successfully.');
-    }
-
     public function payForConsumer(int $billId, ConsumerPaymentRequest $request): RedirectResponse
     {
         $this->paymentService->payForConsumer($request->user(), $billId, $request->validated());

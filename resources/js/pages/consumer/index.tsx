@@ -1,3 +1,4 @@
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, useForm } from '@inertiajs/react';
@@ -43,6 +44,7 @@ export default function ConsumerIndex({
 }) {
     const [editingId, setEditingId] = useState<number | null>(null);
     const [editingAccountNumber, setEditingAccountNumber] = useState<string | null>(null);
+    const [formOpen, setFormOpen] = useState(false);
     const [recordError, setRecordError] = useState<string>();
     const form = useForm({
         consumer_name: '',
@@ -58,6 +60,7 @@ export default function ConsumerIndex({
             onSuccess: () => {
                 setEditingId(null);
                 setEditingAccountNumber(null);
+                setFormOpen(false);
                 setRecordError(undefined);
                 form.reset();
             },
@@ -84,14 +87,21 @@ export default function ConsumerIndex({
             password_confirmation: '',
         });
         setEditingId(consumer.consumer_id);
+        setFormOpen(true);
     };
 
     const cancelEdit = () => {
         setEditingId(null);
         setEditingAccountNumber(null);
+        setFormOpen(false);
         form.reset();
         form.clearErrors();
         setRecordError(undefined);
+    };
+
+    const startCreate = () => {
+        cancelEdit();
+        setFormOpen(true);
     };
 
     const summaryCards = [
@@ -113,7 +123,7 @@ export default function ConsumerIndex({
                     <div className="flex flex-wrap gap-2">
                         <button
                             className="bg-primary text-primary-foreground h-9 rounded-md px-3 text-sm font-medium"
-                            onClick={cancelEdit}
+                            onClick={startCreate}
                             type="button"
                         >
                             Add consumer
@@ -134,106 +144,119 @@ export default function ConsumerIndex({
                     </div>
                 </header>
 
-                <form onSubmit={submit} className="grid gap-3 rounded-md border p-4 md:grid-cols-3">
-                    <h2 className="font-medium md:col-span-3">{editingId ? 'Edit consumer' : 'Add consumer'}</h2>
-                    <p className="text-muted-foreground text-sm md:col-span-3">
-                        {editingAccountNumber
-                            ? `Account number: ${editingAccountNumber} (automatically assigned)`
-                            : 'An account number will be assigned automatically after saving.'}
-                    </p>
-                    <div>
-                        <label className="mb-1 block text-sm" htmlFor="consumer-name">
-                            Name
-                        </label>
-                        <input
-                            id="consumer-name"
-                            className="bg-background h-9 w-full rounded-md border px-3 text-sm"
-                            value={form.data.consumer_name}
-                            onChange={(event) => form.setData('consumer_name', event.target.value)}
-                            required
-                        />
-                        {form.errors.consumer_name && <p className="mt-1 text-sm text-red-600">{form.errors.consumer_name}</p>}
-                    </div>
-                    <div>
-                        <label className="mb-1 block text-sm" htmlFor="consumer-address">
-                            Address
-                        </label>
-                        <input
-                            id="consumer-address"
-                            className="bg-background h-9 w-full rounded-md border px-3 text-sm"
-                            value={form.data.consumer_address}
-                            onChange={(event) => form.setData('consumer_address', event.target.value)}
-                            required
-                        />
-                        {form.errors.consumer_address && <p className="mt-1 text-sm text-red-600">{form.errors.consumer_address}</p>}
-                    </div>
-                    {!editingId && (
-                        <>
+                <Dialog
+                    open={formOpen}
+                    onOpenChange={(open) => {
+                        if (open) setFormOpen(true);
+                        else cancelEdit();
+                    }}
+                >
+                    <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+                        <DialogHeader>
+                            <DialogTitle>{editingId ? 'Edit consumer' : 'Add consumer'}</DialogTitle>
+                            <DialogDescription>Enter or update the consumer details below.</DialogDescription>
+                        </DialogHeader>
+                        <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2">
+                            <p className="text-muted-foreground text-sm sm:col-span-2">
+                                {editingAccountNumber
+                                    ? `Account number: ${editingAccountNumber} (automatically assigned)`
+                                    : 'An account number will be assigned automatically after saving.'}
+                            </p>
                             <div>
-                                <label className="mb-1 block text-sm" htmlFor="consumer-email">
-                                    Gmail / email address
+                                <label className="mb-1 block text-sm" htmlFor="consumer-name">
+                                    Name
                                 </label>
                                 <input
-                                    id="consumer-email"
-                                    autoComplete="email"
+                                    id="consumer-name"
                                     className="bg-background h-9 w-full rounded-md border px-3 text-sm"
-                                    type="email"
-                                    value={form.data.email}
-                                    onChange={(event) => form.setData('email', event.target.value)}
+                                    value={form.data.consumer_name}
+                                    onChange={(event) => form.setData('consumer_name', event.target.value)}
                                     required
                                 />
-                                {form.errors.email && <p className="mt-1 text-sm text-red-600">{form.errors.email}</p>}
+                                {form.errors.consumer_name && <p className="mt-1 text-sm text-red-600">{form.errors.consumer_name}</p>}
                             </div>
                             <div>
-                                <label className="mb-1 block text-sm" htmlFor="consumer-password">
-                                    Login password
+                                <label className="mb-1 block text-sm" htmlFor="consumer-address">
+                                    Address
                                 </label>
                                 <input
-                                    id="consumer-password"
-                                    autoComplete="new-password"
+                                    id="consumer-address"
                                     className="bg-background h-9 w-full rounded-md border px-3 text-sm"
-                                    type="password"
-                                    value={form.data.password}
-                                    onChange={(event) => form.setData('password', event.target.value)}
+                                    value={form.data.consumer_address}
+                                    onChange={(event) => form.setData('consumer_address', event.target.value)}
                                     required
                                 />
-                                {form.errors.password && <p className="mt-1 text-sm text-red-600">{form.errors.password}</p>}
+                                {form.errors.consumer_address && <p className="mt-1 text-sm text-red-600">{form.errors.consumer_address}</p>}
                             </div>
-                            <div>
-                                <label className="mb-1 block text-sm" htmlFor="consumer-password-confirmation">
-                                    Confirm password
-                                </label>
-                                <input
-                                    id="consumer-password-confirmation"
-                                    autoComplete="new-password"
-                                    className="bg-background h-9 w-full rounded-md border px-3 text-sm"
-                                    type="password"
-                                    value={form.data.password_confirmation}
-                                    onChange={(event) => form.setData('password_confirmation', event.target.value)}
-                                    required
-                                />
-                                {form.errors.password_confirmation && (
-                                    <p className="mt-1 text-sm text-red-600">{form.errors.password_confirmation}</p>
+                            {!editingId && (
+                                <>
+                                    <div>
+                                        <label className="mb-1 block text-sm" htmlFor="consumer-email">
+                                            Gmail / email address
+                                        </label>
+                                        <input
+                                            id="consumer-email"
+                                            autoComplete="email"
+                                            className="bg-background h-9 w-full rounded-md border px-3 text-sm"
+                                            type="email"
+                                            value={form.data.email}
+                                            onChange={(event) => form.setData('email', event.target.value)}
+                                            required
+                                        />
+                                        {form.errors.email && <p className="mt-1 text-sm text-red-600">{form.errors.email}</p>}
+                                    </div>
+                                    <div>
+                                        <label className="mb-1 block text-sm" htmlFor="consumer-password">
+                                            Login password
+                                        </label>
+                                        <input
+                                            id="consumer-password"
+                                            autoComplete="new-password"
+                                            className="bg-background h-9 w-full rounded-md border px-3 text-sm"
+                                            type="password"
+                                            value={form.data.password}
+                                            onChange={(event) => form.setData('password', event.target.value)}
+                                            required
+                                        />
+                                        {form.errors.password && <p className="mt-1 text-sm text-red-600">{form.errors.password}</p>}
+                                    </div>
+                                    <div>
+                                        <label className="mb-1 block text-sm" htmlFor="consumer-password-confirmation">
+                                            Confirm password
+                                        </label>
+                                        <input
+                                            id="consumer-password-confirmation"
+                                            autoComplete="new-password"
+                                            className="bg-background h-9 w-full rounded-md border px-3 text-sm"
+                                            type="password"
+                                            value={form.data.password_confirmation}
+                                            onChange={(event) => form.setData('password_confirmation', event.target.value)}
+                                            required
+                                        />
+                                        {form.errors.password_confirmation && (
+                                            <p className="mt-1 text-sm text-red-600">{form.errors.password_confirmation}</p>
+                                        )}
+                                    </div>
+                                </>
+                            )}
+                            <div className="flex items-end gap-2">
+                                <button
+                                    className="bg-primary text-primary-foreground h-9 rounded-md px-3 text-sm font-medium"
+                                    disabled={form.processing}
+                                    type="submit"
+                                >
+                                    {editingId ? 'Save changes' : 'Create consumer'}
+                                </button>
+                                {editingId && (
+                                    <button className="h-9 rounded-md border px-3 text-sm" onClick={cancelEdit} type="button">
+                                        Cancel
+                                    </button>
                                 )}
                             </div>
-                        </>
-                    )}
-                    <div className="flex items-end gap-2">
-                        <button
-                            className="bg-primary text-primary-foreground h-9 rounded-md px-3 text-sm font-medium"
-                            disabled={form.processing}
-                            type="submit"
-                        >
-                            {editingId ? 'Save changes' : 'Create consumer'}
-                        </button>
-                        {editingId && (
-                            <button className="h-9 rounded-md border px-3 text-sm" onClick={cancelEdit} type="button">
-                                Cancel
-                            </button>
-                        )}
-                    </div>
-                    {recordError && <p className="text-sm text-red-600 md:col-span-3">{recordError}</p>}
-                </form>
+                            {recordError && <p className="text-sm text-red-600 sm:col-span-2">{recordError}</p>}
+                        </form>
+                    </DialogContent>
+                </Dialog>
 
                 <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
                     {summaryCards.map((card) => (

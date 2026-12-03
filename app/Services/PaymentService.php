@@ -81,8 +81,12 @@ class PaymentService
     ): LengthAwarePaginator {
         return Payment::query()
             ->with(['waterBill' => function ($query) {
-                $query->select(['bill_id', 'total_water_bill', 'credit_applied'])
-                    ->withSum('payments', 'amount_paid');
+                $query->select(['bill_id', 'meter_id', 'total_water_bill', 'credit_applied'])
+                    ->withSum('payments', 'amount_paid')
+                    ->with([
+                        'waterMeter:meter_id,consumer_id,meter_serial',
+                        'waterMeter.consumer:consumer_id,consumer_name',
+                    ]);
             }])
             ->when($search, function ($query, $search) {
                 $query->where('payment_reference', 'like', "%{$search}%");
@@ -196,138 +200,6 @@ class PaymentService
         return $payment->refresh();
     }
 
-    public function update(Payment $payment, array $data): Payment
-    {
-        $data = $this->sanitizeData($data);
-        unset($data['payment_reference']);
-
-        return DB::transaction(function () use ($payment, $data) {
-            $payment = Payment::query()
-                ->whereKey($payment->getKey())
-                ->lockForUpdate()
-                ->firstOrFail();
-            $bills = WaterBill::query()
-                ->whereKey([$payment->bill_id, $data['bill_id']])
-                ->orderBy('bill_id')
-                ->lockForUpdate()
-                ->get()
-                ->keyBy('bill_id');
-
-            $oldBill = $bills->get($payment->bill_id)
-                ?? WaterBill::query()->findOrFail($payment->bill_id);
-            $newBill = $bills->get($data['bill_id'])
-                ?? WaterBill::query()->findOrFail($data['bill_id']);
-
-            if (
-                $newBill->getKey() !== $oldBill->getKey()
-                && $newBill->status === 'paid'
-            ) {
-                throw ValidationException::withMessages([
-                    'bill_id' => 'This bill has already been paid.',
-                ]);
-            }
-
-            $oldBill = $this->syncPenalty($oldBill);
-            if ($newBill->getKey() !== $oldBill->getKey()) {
-                $newBill = $this->syncPenalty($newBill);
-            }
-
-            $meters = WaterMeter::query()
-                ->whereIn('meter_id', [$oldBill->meter_id, $newBill->meter_id])
-                ->orderBy('meter_id')
-                ->lockForUpdate()
-                ->get(['meter_id', 'consumer_id'])
-                ->keyBy('meter_id');
-            $consumerIds = $meters->pluck('consumer_id')->unique()->sort()->values();
-            $consumers = Consumer::query()
-                ->whereIn('consumer_id', $consumerIds)
-                ->orderBy('consumer_id')
-                ->lockForUpdate()
-                ->get()
-                ->keyBy('consumer_id');
-            $oldConsumer = $consumers->get($meters->get($oldBill->meter_id)->consumer_id);
-            $newConsumer = $consumers->get($meters->get($newBill->meter_id)->consumer_id);
-
-            $oldAmountDue = $this->amountDueExcludingPayment($oldBill, (int) $payment->getKey());
-            $oldOverpayment = round(max(0, (float) $payment->amount_paid - $oldAmountDue), 2);
-            if ((float) $oldConsumer->account_credit < $oldOverpayment) {
-                throw ValidationException::withMessages([
-                    'record' => 'This payment cannot be changed because its credit has already been applied to another bill.',
-                ]);
-            }
-
-            $amountPaid = round((float) $data['amount_paid'], 2);
-            if ($amountPaid <= 0) {
-                throw ValidationException::withMessages([
-                    'amount_paid' => 'The payment amount must be greater than 0.',
-                ]);
-            }
-            $newAmountDue = $this->amountDueExcludingPayment($newBill, (int) $payment->getKey());
-
-            $oldConsumer->account_credit = round(
-                (float) $oldConsumer->account_credit - $oldOverpayment,
-                2
-            );
-            $newOverpayment = round(max(0, $amountPaid - $newAmountDue), 2);
-            $newConsumer->account_credit = round(
-                (float) $newConsumer->account_credit + $newOverpayment,
-                2
-            );
-            $oldConsumer->save();
-            if ($newConsumer->getKey() !== $oldConsumer->getKey()) {
-                $newConsumer->save();
-            }
-
-            $data['amount_paid'] = $amountPaid;
-            $payment->update($data);
-
-            if ($newBill->getKey() !== $oldBill->getKey()) {
-                $this->syncBillStatus($oldBill);
-            }
-            $this->syncBillStatus($newBill);
-
-            return $payment->refresh()->load('waterBill');
-        });
-    }
-
-    public function delete(Payment $payment): bool
-    {
-        return DB::transaction(function () use ($payment) {
-            $payment = Payment::query()
-                ->whereKey($payment->getKey())
-                ->lockForUpdate()
-                ->firstOrFail();
-            $bill = WaterBill::query()
-                ->whereKey($payment->bill_id)
-                ->lockForUpdate()
-                ->firstOrFail();
-            $consumer = $this->lockConsumerForBill($bill);
-            $amountDue = $this->amountDueExcludingPayment($bill, (int) $payment->getKey());
-            $overpayment = round(max(0, (float) $payment->amount_paid - $amountDue), 2);
-
-            if ((float) $consumer->account_credit < $overpayment) {
-                throw ValidationException::withMessages([
-                    'record' => 'This payment cannot be deleted because its credit has already been applied to another bill.',
-                ]);
-            }
-
-            $consumer->account_credit = round(
-                (float) $consumer->account_credit - $overpayment,
-                2
-            );
-            $consumer->save();
-
-            $deleted = (bool) $payment->delete();
-
-            if ($deleted) {
-                $bill->update(['status' => 'unpaid']);
-                $this->syncBillStatus($bill);
-            }
-
-            return $deleted;
-        });
-    }
-
     private function lockConsumerForBill(WaterBill $bill): Consumer
     {
         $meter = WaterMeter::query()
@@ -339,33 +211,6 @@ class PaymentService
             ->whereKey($meter->consumer_id)
             ->lockForUpdate()
             ->firstOrFail();
-    }
-
-    private function amountDueExcludingPayment(WaterBill $bill, ?int $paymentId = null): float
-    {
-        $payments = $bill->payments();
-
-        if ($paymentId !== null) {
-            $payments->where('payment_id', '!=', $paymentId);
-        }
-
-        return round(max(
-            0,
-            (float) $bill->total_water_bill
-                - (float) $bill->getRawOriginal('penalty_fee')
-                + $bill->current_penalty_fee
-                - (float) $bill->credit_applied
-                - (float) $payments->sum('amount_paid')
-        ), 2);
-    }
-
-    private function syncBillStatus(WaterBill $bill): void
-    {
-        $bill->update(['status' => 'unpaid']);
-        $bill = $this->syncPenalty($bill);
-        $bill->update([
-            'status' => $this->amountDueExcludingPayment($bill) <= 0 ? 'paid' : 'unpaid',
-        ]);
     }
 
     private function syncPenalty(WaterBill $bill): WaterBill

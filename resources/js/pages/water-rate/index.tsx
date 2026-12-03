@@ -1,3 +1,4 @@
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import AppLayout from '@/layouts/app-layout';
 import { formatAppDate, toAppDateInput } from '@/lib/utils';
 import { type BreadcrumbItem } from '@/types';
@@ -40,6 +41,7 @@ export default function WaterRateIndex({
     filter: { search: string };
 }) {
     const [editingId, setEditingId] = useState<number | null>(null);
+    const [formOpen, setFormOpen] = useState(false);
     const [recordError, setRecordError] = useState<string>();
     const form = useForm({
         rate_per_cu_m: '',
@@ -52,6 +54,7 @@ export default function WaterRateIndex({
         const options = {
             onSuccess: () => {
                 setEditingId(null);
+                setFormOpen(false);
                 setRecordError(undefined);
                 form.reset();
             },
@@ -74,13 +77,20 @@ export default function WaterRateIndex({
             effective_to: toAppDateInput(rate.effective_to),
         });
         setEditingId(rate.rate_id);
+        setFormOpen(true);
     };
 
     const cancelEdit = () => {
         setEditingId(null);
+        setFormOpen(false);
         form.reset();
         form.clearErrors();
         setRecordError(undefined);
+    };
+
+    const startCreate = () => {
+        cancelEdit();
+        setFormOpen(true);
     };
 
     const summaryCards = [
@@ -101,7 +111,7 @@ export default function WaterRateIndex({
                     <div className="flex flex-wrap gap-2">
                         <button
                             className="bg-primary text-primary-foreground h-9 rounded-md px-3 text-sm font-medium"
-                            onClick={cancelEdit}
+                            onClick={startCreate}
                             type="button"
                         >
                             Add rate
@@ -122,67 +132,80 @@ export default function WaterRateIndex({
                     </div>
                 </header>
 
-                <form onSubmit={submit} className="grid gap-3 rounded-md border p-4 md:grid-cols-4">
-                    <h2 className="font-medium md:col-span-4">{editingId ? 'Edit water rate' : 'Add water rate'}</h2>
-                    <div>
-                        <label className="mb-1 block text-sm" htmlFor="rate-amount">
-                            Rate per m³
-                        </label>
-                        <input
-                            id="rate-amount"
-                            className="bg-background h-9 w-full rounded-md border px-3 text-sm"
-                            min="0"
-                            step="0.01"
-                            type="number"
-                            value={form.data.rate_per_cu_m}
-                            onChange={(event) => form.setData('rate_per_cu_m', event.target.value)}
-                            required
-                        />
-                        {form.errors.rate_per_cu_m && <p className="mt-1 text-sm text-red-600">{form.errors.rate_per_cu_m}</p>}
-                    </div>
-                    <div>
-                        <label className="mb-1 block text-sm" htmlFor="rate-from">
-                            Effective from
-                        </label>
-                        <input
-                            id="rate-from"
-                            className="bg-background h-9 w-full rounded-md border px-3 text-sm"
-                            type="date"
-                            value={form.data.effective_from}
-                            onChange={(event) => form.setData('effective_from', event.target.value)}
-                            required
-                        />
-                        {form.errors.effective_from && <p className="mt-1 text-sm text-red-600">{form.errors.effective_from}</p>}
-                    </div>
-                    <div>
-                        <label className="mb-1 block text-sm" htmlFor="rate-to">
-                            Effective to
-                        </label>
-                        <input
-                            id="rate-to"
-                            className="bg-background h-9 w-full rounded-md border px-3 text-sm"
-                            type="date"
-                            value={form.data.effective_to}
-                            onChange={(event) => form.setData('effective_to', event.target.value)}
-                        />
-                        {form.errors.effective_to && <p className="mt-1 text-sm text-red-600">{form.errors.effective_to}</p>}
-                    </div>
-                    <div className="flex items-end gap-2">
-                        <button
-                            className="bg-primary text-primary-foreground h-9 rounded-md px-3 text-sm font-medium"
-                            disabled={form.processing}
-                            type="submit"
-                        >
-                            {editingId ? 'Save changes' : 'Create rate'}
-                        </button>
-                        {editingId && (
-                            <button className="h-9 rounded-md border px-3 text-sm" onClick={cancelEdit} type="button">
-                                Cancel
-                            </button>
-                        )}
-                    </div>
-                    {recordError && <p className="text-sm text-red-600 md:col-span-4">{recordError}</p>}
-                </form>
+                <Dialog
+                    open={formOpen}
+                    onOpenChange={(open) => {
+                        if (open) setFormOpen(true);
+                        else cancelEdit();
+                    }}
+                >
+                    <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+                        <DialogHeader>
+                            <DialogTitle>{editingId ? 'Edit water rate' : 'Add water rate'}</DialogTitle>
+                            <DialogDescription>Enter or update the water rate details below.</DialogDescription>
+                        </DialogHeader>
+                        <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2">
+                            <div>
+                                <label className="mb-1 block text-sm" htmlFor="rate-amount">
+                                    Rate per m³
+                                </label>
+                                <input
+                                    id="rate-amount"
+                                    className="bg-background h-9 w-full rounded-md border px-3 text-sm"
+                                    min="0"
+                                    step="0.01"
+                                    type="number"
+                                    value={form.data.rate_per_cu_m}
+                                    onChange={(event) => form.setData('rate_per_cu_m', event.target.value)}
+                                    required
+                                />
+                                {form.errors.rate_per_cu_m && <p className="mt-1 text-sm text-red-600">{form.errors.rate_per_cu_m}</p>}
+                            </div>
+                            <div>
+                                <label className="mb-1 block text-sm" htmlFor="rate-from">
+                                    Effective from
+                                </label>
+                                <input
+                                    id="rate-from"
+                                    className="bg-background h-9 w-full rounded-md border px-3 text-sm"
+                                    type="date"
+                                    value={form.data.effective_from}
+                                    onChange={(event) => form.setData('effective_from', event.target.value)}
+                                    required
+                                />
+                                {form.errors.effective_from && <p className="mt-1 text-sm text-red-600">{form.errors.effective_from}</p>}
+                            </div>
+                            <div>
+                                <label className="mb-1 block text-sm" htmlFor="rate-to">
+                                    Effective to
+                                </label>
+                                <input
+                                    id="rate-to"
+                                    className="bg-background h-9 w-full rounded-md border px-3 text-sm"
+                                    type="date"
+                                    value={form.data.effective_to}
+                                    onChange={(event) => form.setData('effective_to', event.target.value)}
+                                />
+                                {form.errors.effective_to && <p className="mt-1 text-sm text-red-600">{form.errors.effective_to}</p>}
+                            </div>
+                            <div className="flex items-end gap-2">
+                                <button
+                                    className="bg-primary text-primary-foreground h-9 rounded-md px-3 text-sm font-medium"
+                                    disabled={form.processing}
+                                    type="submit"
+                                >
+                                    {editingId ? 'Save changes' : 'Create rate'}
+                                </button>
+                                {editingId && (
+                                    <button className="h-9 rounded-md border px-3 text-sm" onClick={cancelEdit} type="button">
+                                        Cancel
+                                    </button>
+                                )}
+                            </div>
+                            {recordError && <p className="text-sm text-red-600 sm:col-span-2">{recordError}</p>}
+                        </form>
+                    </DialogContent>
+                </Dialog>
 
                 <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
                     {summaryCards.map((card) => (
@@ -208,9 +231,7 @@ export default function WaterRateIndex({
                                 <tr key={rate.rate_id}>
                                     <td className="px-4 py-3 font-medium">{Number(rate.rate_per_cu_m).toFixed(2)}</td>
                                     <td className="px-4 py-3">{formatAppDate(rate.effective_from)}</td>
-                                    <td className="px-4 py-3">
-                                        {rate.effective_to ? formatAppDate(rate.effective_to) : 'No end date'}
-                                    </td>
+                                    <td className="px-4 py-3">{rate.effective_to ? formatAppDate(rate.effective_to) : 'No end date'}</td>
                                     <td className="px-4 py-3">
                                         <div className="flex gap-2">
                                             <button className="rounded border px-2 py-1" onClick={() => edit(rate)} type="button">

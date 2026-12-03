@@ -1,3 +1,4 @@
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import AppLayout from '@/layouts/app-layout';
 import { formatAppDate, toAppDateInput } from '@/lib/utils';
 import { type BreadcrumbItem } from '@/types';
@@ -86,6 +87,7 @@ export default function WaterBillIndex({
     today: string;
 }) {
     const [editingId, setEditingId] = useState<number | null>(null);
+    const [formOpen, setFormOpen] = useState(false);
     const [recordError, setRecordError] = useState<string>();
     const form = useForm({
         meter_id: '',
@@ -101,6 +103,7 @@ export default function WaterBillIndex({
         const options = {
             onSuccess: () => {
                 setEditingId(null);
+                setFormOpen(false);
                 setRecordError(undefined);
                 form.reset();
             },
@@ -126,13 +129,20 @@ export default function WaterBillIndex({
             due_date: toAppDateInput(bill.due_date),
         });
         setEditingId(bill.bill_id);
+        setFormOpen(true);
     };
 
     const cancelEdit = () => {
         setEditingId(null);
+        setFormOpen(false);
         form.reset();
         form.clearErrors();
         setRecordError(undefined);
+    };
+
+    const startCreate = () => {
+        cancelEdit();
+        setFormOpen(true);
     };
 
     const summaryCards = [
@@ -143,14 +153,9 @@ export default function WaterBillIndex({
     ];
     const selectedRate = rates.find((rate) => String(rate.rate_id) === form.data.rate_id);
     const hasReadings = form.data.previous_reading !== '' && form.data.current_reading !== '';
-    const estimatedConsumption = hasReadings
-        ? Number(form.data.current_reading) - Number(form.data.previous_reading)
-        : null;
+    const estimatedConsumption = hasReadings ? Number(form.data.current_reading) - Number(form.data.previous_reading) : null;
     const readingsInvalid = estimatedConsumption !== null && estimatedConsumption <= 0;
-    const estimatedCharge =
-        estimatedConsumption !== null && selectedRate
-            ? estimatedConsumption * Number(selectedRate.rate_per_cu_m)
-            : null;
+    const estimatedCharge = estimatedConsumption !== null && selectedRate ? estimatedConsumption * Number(selectedRate.rate_per_cu_m) : null;
     const maxDueDate = form.data.billing_date ? addOneMonth(form.data.billing_date) : undefined;
 
     return (
@@ -165,7 +170,7 @@ export default function WaterBillIndex({
                     <div className="flex flex-wrap gap-2">
                         <button
                             className="bg-primary text-primary-foreground h-9 rounded-md px-3 text-sm font-medium"
-                            onClick={cancelEdit}
+                            onClick={startCreate}
                             type="button"
                         >
                             Create bill
@@ -186,173 +191,179 @@ export default function WaterBillIndex({
                     </div>
                 </header>
 
-                <form onSubmit={submit} className="grid gap-3 rounded-md border p-4 md:grid-cols-3">
-                    <h2 className="font-medium md:col-span-3">{editingId ? 'Edit water bill' : 'Create water bill'}</h2>
-                    <div>
-                        <label className="mb-1 block text-sm" htmlFor="bill-meter">
-                            Meter
-                        </label>
-                        <select
-                            id="bill-meter"
-                            className="bg-background h-9 w-full rounded-md border px-3 text-sm"
-                            value={form.data.meter_id}
-                            disabled={Boolean(editingId)}
-                            onChange={(event) => {
-                                const meterId = event.target.value;
+                <Dialog
+                    open={formOpen}
+                    onOpenChange={(open) => {
+                        if (open) setFormOpen(true);
+                        else cancelEdit();
+                    }}
+                >
+                    <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+                        <DialogHeader>
+                            <DialogTitle>{editingId ? 'Edit water bill' : 'Create water bill'}</DialogTitle>
+                            <DialogDescription>Review the billing details before saving.</DialogDescription>
+                        </DialogHeader>
+                        <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2">
+                            <div>
+                                <label className="mb-1 block text-sm" htmlFor="bill-meter">
+                                    Meter
+                                </label>
+                                <select
+                                    id="bill-meter"
+                                    className="bg-background h-9 w-full rounded-md border px-3 text-sm"
+                                    value={form.data.meter_id}
+                                    disabled={Boolean(editingId)}
+                                    onChange={(event) => {
+                                        const meterId = event.target.value;
 
-                                if (meterId && !editingId) {
-                                    form.setData({
-                                        ...form.data,
-                                        meter_id: meterId,
-                                        billing_date: today,
-                                        due_date: addOneMonth(today),
-                                    });
-                                } else {
-                                    form.setData('meter_id', meterId);
-                                }
-                            }}
-                            required
-                        >
-                            <option value="">Select a meter</option>
-                            {meters.map((meter) => (
-                                <option key={meter.meter_id} value={meter.meter_id}>
-                                    {meter.meter_serial} - {meter.consumer?.consumer_name ?? 'Unknown consumer'}
-                                </option>
-                            ))}
-                        </select>
-                        {form.errors.meter_id && <p className="mt-1 text-sm text-red-600">{form.errors.meter_id}</p>}
-                    </div>
-                    <div>
-                        <label className="mb-1 block text-sm" htmlFor="bill-rate">
-                            Water rate
-                        </label>
-                        <select
-                            id="bill-rate"
-                            className="bg-background h-9 w-full rounded-md border px-3 text-sm"
-                            value={form.data.rate_id}
-                            disabled={Boolean(editingId)}
-                            onChange={(event) => form.setData('rate_id', event.target.value)}
-                            required
-                        >
-                            <option value="">Select a rate</option>
-                            {rates.map((rate) => (
-                                <option key={rate.rate_id} value={rate.rate_id}>
-                                    {Number(rate.rate_per_cu_m).toFixed(2)} per m³ (from {formatAppDate(rate.effective_from)})
-                                </option>
-                            ))}
-                        </select>
-                        {form.errors.rate_id && <p className="mt-1 text-sm text-red-600">{form.errors.rate_id}</p>}
-                    </div>
-                    <div>
-                        <label className="mb-1 block text-sm" htmlFor="bill-from">
-                            Previous reading
-                        </label>
-                        <input
-                            id="bill-from"
-                            className="bg-background h-9 w-full rounded-md border px-3 text-sm"
-                            min="0"
-                            step="0.01"
-                            type="number"
-                            readOnly={Boolean(editingId)}
-                            value={form.data.previous_reading}
-                            onChange={(event) => form.setData('previous_reading', event.target.value)}
-                            required
-                        />
-                        {form.errors.previous_reading && <p className="mt-1 text-sm text-red-600">{form.errors.previous_reading}</p>}
-                    </div>
-                    <div>
-                        <label className="mb-1 block text-sm" htmlFor="bill-current">
-                            Current reading
-                        </label>
-                        <input
-                            id="bill-current"
-                            className="bg-background h-9 w-full rounded-md border px-3 text-sm"
-                            min={
-                                form.data.previous_reading
-                                    ? (Number(form.data.previous_reading) + 0.01).toFixed(2)
-                                    : '0'
-                            }
-                            step="0.01"
-                            type="number"
-                            value={form.data.current_reading}
-                            onChange={(event) => form.setData('current_reading', event.target.value)}
-                            required
-                        />
-                        {form.errors.current_reading && <p className="mt-1 text-sm text-red-600">{form.errors.current_reading}</p>}
-                        {readingsInvalid && (
-                            <p className="mt-1 text-sm text-red-600">
-                                Current reading must be greater than previous reading.
-                            </p>
-                        )}
-                    </div>
-                    <div>
-                        <label className="mb-1 block text-sm" htmlFor="bill-date">
-                            Billing date
-                        </label>
-                        <input
-                            id="bill-date"
-                            className="bg-background h-9 w-full rounded-md border px-3 text-sm"
-                            type="date"
-                            disabled={Boolean(editingId)}
-                            value={form.data.billing_date}
-                            onChange={(event) => {
-                                const billingDate = event.target.value;
-                                form.setData({
-                                    ...form.data,
-                                    billing_date: billingDate,
-                                    due_date: billingDate ? addOneMonth(billingDate) : '',
-                                });
-                            }}
-                            required
-                        />
-                        {form.errors.billing_date && <p className="mt-1 text-sm text-red-600">{form.errors.billing_date}</p>}
-                    </div>
-                    <div>
-                        <label className="mb-1 block text-sm" htmlFor="bill-due">
-                            Due date
-                        </label>
-                        <input
-                            id="bill-due"
-                            className="bg-background h-9 w-full rounded-md border px-3 text-sm"
-                            min={maxDueDate}
-                            max={maxDueDate}
-                            type="date"
-                            disabled={Boolean(editingId)}
-                            value={form.data.due_date}
-                            onChange={(event) => form.setData('due_date', event.target.value)}
-                            required
-                        />
-                        {form.errors.due_date && <p className="mt-1 text-sm text-red-600">{form.errors.due_date}</p>}
-                    </div>
-                    <div className="text-muted-foreground space-y-1 text-sm md:col-span-3">
-                        <p>
-                            The bill uses (current reading − previous reading) × water rate. Selecting a meter only links the bill to
-                            that meter; enter its readings to calculate usage.
-                        </p>
-                        {estimatedConsumption !== null && selectedRate && estimatedConsumption > 0 && (
-                            <p>
-                                Estimated usage: {estimatedConsumption.toFixed(2)} m³ · Base water charge:{' '}
-                                {estimatedCharge?.toFixed(2)}
-                                . Any overdue penalty is calculated separately.
-                            </p>
-                        )}
-                    </div>
-                    <div className="flex items-end gap-2">
-                        <button
-                            className="bg-primary text-primary-foreground h-9 rounded-md px-3 text-sm font-medium"
-                            disabled={form.processing || meters.length === 0 || rates.length === 0}
-                            type="submit"
-                        >
-                            {editingId ? 'Save changes' : 'Create bill'}
-                        </button>
-                        {editingId && (
-                            <button className="h-9 rounded-md border px-3 text-sm" onClick={cancelEdit} type="button">
-                                Cancel
-                            </button>
-                        )}
-                    </div>
-                    {recordError && <p className="text-sm text-red-600 md:col-span-3">{recordError}</p>}
-                </form>
+                                        if (meterId && !editingId) {
+                                            form.setData({
+                                                ...form.data,
+                                                meter_id: meterId,
+                                                billing_date: today,
+                                                due_date: addOneMonth(today),
+                                            });
+                                        } else {
+                                            form.setData('meter_id', meterId);
+                                        }
+                                    }}
+                                    required
+                                >
+                                    <option value="">Select a meter</option>
+                                    {meters.map((meter) => (
+                                        <option key={meter.meter_id} value={meter.meter_id}>
+                                            {meter.meter_serial} - {meter.consumer?.consumer_name ?? 'Unknown consumer'}
+                                        </option>
+                                    ))}
+                                </select>
+                                {form.errors.meter_id && <p className="mt-1 text-sm text-red-600">{form.errors.meter_id}</p>}
+                            </div>
+                            <div>
+                                <label className="mb-1 block text-sm" htmlFor="bill-rate">
+                                    Water rate
+                                </label>
+                                <select
+                                    id="bill-rate"
+                                    className="bg-background h-9 w-full rounded-md border px-3 text-sm"
+                                    value={form.data.rate_id}
+                                    disabled={Boolean(editingId)}
+                                    onChange={(event) => form.setData('rate_id', event.target.value)}
+                                    required
+                                >
+                                    <option value="">Select a rate</option>
+                                    {rates.map((rate) => (
+                                        <option key={rate.rate_id} value={rate.rate_id}>
+                                            {Number(rate.rate_per_cu_m).toFixed(2)} per m³ (from {formatAppDate(rate.effective_from)})
+                                        </option>
+                                    ))}
+                                </select>
+                                {form.errors.rate_id && <p className="mt-1 text-sm text-red-600">{form.errors.rate_id}</p>}
+                            </div>
+                            <div>
+                                <label className="mb-1 block text-sm" htmlFor="bill-from">
+                                    Previous reading
+                                </label>
+                                <input
+                                    id="bill-from"
+                                    className="bg-background h-9 w-full rounded-md border px-3 text-sm"
+                                    min="0"
+                                    step="0.01"
+                                    type="number"
+                                    readOnly={Boolean(editingId)}
+                                    value={form.data.previous_reading}
+                                    onChange={(event) => form.setData('previous_reading', event.target.value)}
+                                    required
+                                />
+                                {form.errors.previous_reading && <p className="mt-1 text-sm text-red-600">{form.errors.previous_reading}</p>}
+                            </div>
+                            <div>
+                                <label className="mb-1 block text-sm" htmlFor="bill-current">
+                                    Current reading
+                                </label>
+                                <input
+                                    id="bill-current"
+                                    className="bg-background h-9 w-full rounded-md border px-3 text-sm"
+                                    min={form.data.previous_reading ? (Number(form.data.previous_reading) + 0.01).toFixed(2) : '0'}
+                                    step="0.01"
+                                    type="number"
+                                    value={form.data.current_reading}
+                                    onChange={(event) => form.setData('current_reading', event.target.value)}
+                                    required
+                                />
+                                {form.errors.current_reading && <p className="mt-1 text-sm text-red-600">{form.errors.current_reading}</p>}
+                                {readingsInvalid && (
+                                    <p className="mt-1 text-sm text-red-600">Current reading must be greater than previous reading.</p>
+                                )}
+                            </div>
+                            <div>
+                                <label className="mb-1 block text-sm" htmlFor="bill-date">
+                                    Billing date
+                                </label>
+                                <input
+                                    id="bill-date"
+                                    className="bg-background h-9 w-full rounded-md border px-3 text-sm"
+                                    type="date"
+                                    disabled={Boolean(editingId)}
+                                    value={form.data.billing_date}
+                                    onChange={(event) => {
+                                        const billingDate = event.target.value;
+                                        form.setData({
+                                            ...form.data,
+                                            billing_date: billingDate,
+                                            due_date: billingDate ? addOneMonth(billingDate) : '',
+                                        });
+                                    }}
+                                    required
+                                />
+                                {form.errors.billing_date && <p className="mt-1 text-sm text-red-600">{form.errors.billing_date}</p>}
+                            </div>
+                            <div>
+                                <label className="mb-1 block text-sm" htmlFor="bill-due">
+                                    Due date
+                                </label>
+                                <input
+                                    id="bill-due"
+                                    className="bg-background h-9 w-full rounded-md border px-3 text-sm"
+                                    min={maxDueDate}
+                                    max={maxDueDate}
+                                    type="date"
+                                    disabled={Boolean(editingId)}
+                                    value={form.data.due_date}
+                                    onChange={(event) => form.setData('due_date', event.target.value)}
+                                    required
+                                />
+                                {form.errors.due_date && <p className="mt-1 text-sm text-red-600">{form.errors.due_date}</p>}
+                            </div>
+                            <div className="text-muted-foreground space-y-1 text-sm sm:col-span-2">
+                                <p>
+                                    The bill uses (current reading − previous reading) × water rate. Selecting a meter only links the bill to that
+                                    meter; enter its readings to calculate usage.
+                                </p>
+                                {estimatedConsumption !== null && selectedRate && estimatedConsumption > 0 && (
+                                    <p>
+                                        Estimated usage: {estimatedConsumption.toFixed(2)} m³ · Base water charge: {estimatedCharge?.toFixed(2)}. Any
+                                        overdue penalty is calculated separately.
+                                    </p>
+                                )}
+                            </div>
+                            <div className="flex items-end gap-2">
+                                <button
+                                    className="bg-primary text-primary-foreground h-9 rounded-md px-3 text-sm font-medium"
+                                    disabled={form.processing || meters.length === 0 || rates.length === 0}
+                                    type="submit"
+                                >
+                                    {editingId ? 'Save changes' : 'Create bill'}
+                                </button>
+                                {editingId && (
+                                    <button className="h-9 rounded-md border px-3 text-sm" onClick={cancelEdit} type="button">
+                                        Cancel
+                                    </button>
+                                )}
+                            </div>
+                            {recordError && <p className="text-sm text-red-600 sm:col-span-2">{recordError}</p>}
+                        </form>
+                    </DialogContent>
+                </Dialog>
 
                 <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
                     {summaryCards.map((card) => (
@@ -389,9 +400,7 @@ export default function WaterBillIndex({
                                     <td className="px-4 py-3 text-right">
                                         <div>{Number(bill.amount_due).toFixed(2)}</div>
                                         {Number(bill.current_penalty_fee) > 0 && (
-                                            <div className="text-red-600 text-xs">
-                                                Late penalty: {Number(bill.current_penalty_fee).toFixed(2)}
-                                            </div>
+                                            <div className="text-xs text-red-600">Late penalty: {Number(bill.current_penalty_fee).toFixed(2)}</div>
                                         )}
                                         {Number(bill.credit_applied) > 0 && (
                                             <div className="text-muted-foreground text-xs">

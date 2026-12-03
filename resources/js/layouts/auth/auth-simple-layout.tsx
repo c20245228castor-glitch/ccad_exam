@@ -10,8 +10,13 @@ interface AuthLayoutProps {
 
 export default function AuthSimpleLayout({ children, title, description }: AuthLayoutProps) {
     return (
-        <div className="bg-background flex min-h-svh flex-col items-center justify-center gap-6 p-6 md:p-10">
-            <div className="w-full max-w-sm">
+        <div className="dark relative isolate flex min-h-svh flex-col items-center justify-center gap-6 overflow-hidden bg-slate-950 p-6 text-white md:p-10">
+            <div aria-hidden="true" className="pointer-events-none absolute -top-48 -right-40 size-[36rem] rounded-full border border-cyan-300/10" />
+            <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -bottom-64 -left-40 size-[38rem] rounded-full border border-cyan-300/10"
+            />
+            <div className="relative z-10 w-full max-w-sm">
                 <div className="flex flex-col gap-8">
                     <div className="flex flex-col items-center gap-4">
                         <Link href={route('home')} className="flex flex-col items-center gap-2 font-medium">

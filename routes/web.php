@@ -31,7 +31,7 @@ Route::middleware(['auth'])->group(function () {
             ->except(['create', 'edit']);
         Route::resource('payments', PaymentController::class)
             ->parameters(['payments' => 'id'])
-            ->except(['create', 'edit']);
+            ->except(['create', 'edit', 'update', 'destroy']);
     });
 
     Route::post('my-bills/{billId}/pay', [PaymentController::class, 'payForConsumer'])

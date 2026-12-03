@@ -1,3 +1,4 @@
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import AppLayout from '@/layouts/app-layout';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, useForm } from '@inertiajs/react';
@@ -54,6 +55,7 @@ export default function WaterMeterIndex({
 }) {
     const [editingId, setEditingId] = useState<number | null>(null);
     const [editingMeterSerial, setEditingMeterSerial] = useState<string | null>(null);
+    const [formOpen, setFormOpen] = useState(false);
     const [recordError, setRecordError] = useState<string>();
     const form = useForm({
         consumer_id: '',
@@ -66,6 +68,7 @@ export default function WaterMeterIndex({
             onSuccess: () => {
                 setEditingId(null);
                 setEditingMeterSerial(null);
+                setFormOpen(false);
                 setRecordError(undefined);
                 form.reset();
             },
@@ -88,14 +91,21 @@ export default function WaterMeterIndex({
             is_active: meter.is_active,
         });
         setEditingId(meter.meter_id);
+        setFormOpen(true);
     };
 
     const cancelEdit = () => {
         setEditingId(null);
         setEditingMeterSerial(null);
+        setFormOpen(false);
         form.reset();
         form.clearErrors();
         setRecordError(undefined);
+    };
+
+    const startCreate = () => {
+        cancelEdit();
+        setFormOpen(true);
     };
 
     const summaryCards = [
@@ -117,7 +127,7 @@ export default function WaterMeterIndex({
                     <div className="flex flex-wrap gap-2">
                         <button
                             className="bg-primary text-primary-foreground h-9 rounded-md px-3 text-sm font-medium"
-                            onClick={cancelEdit}
+                            onClick={startCreate}
                             type="button"
                         >
                             Add meter
@@ -138,60 +148,77 @@ export default function WaterMeterIndex({
                     </div>
                 </header>
 
-                <form onSubmit={submit} className="grid gap-3 rounded-md border p-4 md:grid-cols-4">
-                    <h2 className="font-medium md:col-span-4">{editingId ? 'Edit water meter' : 'Add water meter'}</h2>
-                    <p className="text-muted-foreground text-sm md:col-span-4">
-                        {editingMeterSerial
-                            ? `Serial number: ${editingMeterSerial} (automatically assigned)`
-                            : 'A serial number will be assigned automatically after saving.'}
-                    </p>
-                    <div>
-                        <label className="mb-1 block text-sm" htmlFor="meter-consumer">
-                            Consumer
-                        </label>
-                        <select
-                            id="meter-consumer"
-                            className="bg-background h-9 w-full rounded-md border px-3 text-sm"
-                            value={form.data.consumer_id}
-                            onChange={(event) => form.setData('consumer_id', event.target.value)}
-                            required
-                        >
-                            <option value="">Select a consumer</option>
-                            {consumers.map((consumer) => (
-                                <option
-                                    key={consumer.consumer_id}
-                                    value={consumer.consumer_id}
-                                    disabled={consumer.water_meters_count > 0 && String(consumer.consumer_id) !== form.data.consumer_id}
+                <Dialog
+                    open={formOpen}
+                    onOpenChange={(open) => {
+                        if (open) setFormOpen(true);
+                        else cancelEdit();
+                    }}
+                >
+                    <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+                        <DialogHeader>
+                            <DialogTitle>{editingId ? 'Edit water meter' : 'Add water meter'}</DialogTitle>
+                            <DialogDescription>Enter or update the meter details below.</DialogDescription>
+                        </DialogHeader>
+                        <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2">
+                            <p className="text-muted-foreground text-sm sm:col-span-2">
+                                {editingMeterSerial
+                                    ? `Serial number: ${editingMeterSerial} (automatically assigned)`
+                                    : 'A serial number will be assigned automatically after saving.'}
+                            </p>
+                            <div>
+                                <label className="mb-1 block text-sm" htmlFor="meter-consumer">
+                                    Consumer
+                                </label>
+                                <select
+                                    id="meter-consumer"
+                                    className="bg-background h-9 w-full rounded-md border px-3 text-sm"
+                                    value={form.data.consumer_id}
+                                    onChange={(event) => form.setData('consumer_id', event.target.value)}
+                                    required
                                 >
-                                    {consumer.consumer_name} ({consumer.account_number})
-                                    {consumer.water_meters_count > 0 && String(consumer.consumer_id) !== form.data.consumer_id
-                                        ? ' — already has a meter'
-                                        : ''}
-                                </option>
-                            ))}
-                        </select>
-                        {form.errors.consumer_id && <p className="mt-1 text-sm text-red-600">{form.errors.consumer_id}</p>}
-                    </div>
-                    <label className="flex items-center gap-2 self-end pb-2 text-sm">
-                        <input checked={form.data.is_active} onChange={(event) => form.setData('is_active', event.target.checked)} type="checkbox" />
-                        Active
-                    </label>
-                    <div className="flex items-end gap-2">
-                        <button
-                            className="bg-primary text-primary-foreground h-9 rounded-md px-3 text-sm font-medium"
-                            disabled={form.processing}
-                            type="submit"
-                        >
-                            {editingId ? 'Save changes' : 'Create meter'}
-                        </button>
-                        {editingId && (
-                            <button className="h-9 rounded-md border px-3 text-sm" onClick={cancelEdit} type="button">
-                                Cancel
-                            </button>
-                        )}
-                    </div>
-                    {recordError && <p className="text-sm text-red-600 md:col-span-4">{recordError}</p>}
-                </form>
+                                    <option value="">Select a consumer</option>
+                                    {consumers.map((consumer) => (
+                                        <option
+                                            key={consumer.consumer_id}
+                                            value={consumer.consumer_id}
+                                            disabled={consumer.water_meters_count > 0 && String(consumer.consumer_id) !== form.data.consumer_id}
+                                        >
+                                            {consumer.consumer_name} ({consumer.account_number})
+                                            {consumer.water_meters_count > 0 && String(consumer.consumer_id) !== form.data.consumer_id
+                                                ? ' — already has a meter'
+                                                : ''}
+                                        </option>
+                                    ))}
+                                </select>
+                                {form.errors.consumer_id && <p className="mt-1 text-sm text-red-600">{form.errors.consumer_id}</p>}
+                            </div>
+                            <label className="flex items-center gap-2 self-end pb-2 text-sm">
+                                <input
+                                    checked={form.data.is_active}
+                                    onChange={(event) => form.setData('is_active', event.target.checked)}
+                                    type="checkbox"
+                                />
+                                Active
+                            </label>
+                            <div className="flex items-end gap-2">
+                                <button
+                                    className="bg-primary text-primary-foreground h-9 rounded-md px-3 text-sm font-medium"
+                                    disabled={form.processing}
+                                    type="submit"
+                                >
+                                    {editingId ? 'Save changes' : 'Create meter'}
+                                </button>
+                                {editingId && (
+                                    <button className="h-9 rounded-md border px-3 text-sm" onClick={cancelEdit} type="button">
+                                        Cancel
+                                    </button>
+                                )}
+                            </div>
+                            {recordError && <p className="text-sm text-red-600 sm:col-span-2">{recordError}</p>}
+                        </form>
+                    </DialogContent>
+                </Dialog>
 
                 <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
                     {summaryCards.map((card) => (
